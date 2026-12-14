@@ -17,6 +17,10 @@ gateway.use("/tocr", crearTocr({ core }));
 - **Caso**: documento `caso` (prefijo `CS`, p. ej. `CS-0000001`) con cliente y sujeto copiados al crearlo, líneas (servicios y productos, desde el catálogo o libres), notas y total.
 - **Fotos**: la base guarda solo la URL de Google Drive (colección `tocr_fotos`, hasta 30 por caso). No crean versiones del caso.
 
+## Datos configurables del sujeto
+
+Cada empresa define qué pide de su sujeto (`PUT /config`, permiso `tocr:configurar`; el administrador ya lo tiene): el nombre («Mascota», «Vehículo»…) y una lista de campos `{ clave, etiqueta, tipo, obligatorio, opciones, min, max, unidad, ayuda }` con tipos `texto`, `numero`, `booleano`, `lista` y `fecha` (AAAA-MM-DD). Hasta 30 campos. Sin configuración los atributos son libres; con ella solo valen esos campos y se validan tipo, rango y obligatorios. `GET /config/plantillas` ofrece puntos de partida (`veterinaria`, `peluqueria_canina`, `taller`) que la pantalla puede aplicar y la empresa ajustar. Al cambiar la lista, los sujetos viejos conservan sus datos.
+
 ## Estados y estaciones
 
 ```
@@ -36,7 +40,7 @@ Roles de la plantilla `tocr` en `core`: `recepcion_casos`, `atencion_casos`, `co
 
 ## Rutas (`/tocr`)
 
-`GET /estado` (pública) · `GET /opciones` · `GET /sujetos?clienteId=&q=&inactivos=1` · `POST /clientes/:clienteId/sujetos` · `GET|PUT /sujetos/:id` · `GET /casos?estado=a,b&clienteId=&sujetoId=` · `POST /casos` · `GET|PUT /casos/:code` · `POST /casos/:code/estado` `{ a, motivo?, version? }` · `POST /fotos` `{ imagen }` (sube a Drive y devuelve la URL) · `POST|DELETE /casos/:code/fotos` `{ url, nota? }`.
+`GET /estado` (pública) · `GET /opciones` · `GET|PUT /config` · `GET /config/plantillas` · `GET /sujetos?clienteId=&q=&inactivos=1` · `POST /clientes/:clienteId/sujetos` · `GET|PUT /sujetos/:id` · `GET /casos?estado=a,b&clienteId=&sujetoId=` · `POST /casos` · `GET|PUT /casos/:code` · `POST /casos/:code/estado` `{ a, motivo?, version? }` · `POST /fotos` `{ imagen }` (sube a Drive y devuelve la URL) · `POST|DELETE /casos/:code/fotos` `{ url, nota? }`.
 
 Las escrituras exigen sesión y la cabecera `x-requested-with` (CSRF del núcleo).
 

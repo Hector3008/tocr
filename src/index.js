@@ -1,7 +1,8 @@
 import express from "express";
 import { TIPO_CASO, ESTACIONES, MOTIVOS_CANCELACION } from "./tipos.js";
 import { CAMPOS_TOCR, TIPOS_ITEM } from "./catalogo.js";
-import { sujetoSchema, fotoSchema } from "./modelos.js";
+import { sujetoSchema, fotoSchema, configSchema } from "./modelos.js";
+import { PLANTILLAS_CAMPOS, TIPOS_CAMPO } from "./campos.js";
 import { crearServicioFotos, fotosDeEntorno } from "./fotos.js";
 import { crearServicioCasos } from "./servicio.js";
 import { responderError } from "./errores.js";
@@ -9,6 +10,7 @@ import { responderError } from "./errores.js";
 export { TIPO_CASO, ESTACIONES, MOTIVOS_CANCELACION, ESTADOS_FINALES } from "./tipos.js";
 export { CAMPOS_TOCR, TIPOS_ITEM } from "./catalogo.js";
 export { ErrorTocr } from "./errores.js";
+export { PLANTILLAS_CAMPOS, TIPOS_CAMPO, limpiarConfig, validarAtributos } from "./campos.js";
 
 /**
  * Punto de entrada del servicio. El gateway lo monta así (misma forma que tobt y topd):
@@ -28,9 +30,10 @@ export function createRouter({ core, fotos = fotosDeEntorno() } = {}) {
 
   const router = express.Router();
   const { autenticar, requierePermiso, eventos } = core;
-  const Sujeto = core.model("Sujeto", sujetoSchema, "tocr_sujetos");
-  const Foto = core.model("Foto", fotoSchema, "tocr_fotos");
-  const { sujetos, casos } = crearServicioCasos({ core, Sujeto, Foto });
+  const Sujeto = core.model("TocrSujeto", sujetoSchema, "tocr_sujetos");
+  const Foto = core.model("TocrFoto", fotoSchema, "tocr_fotos");
+  const Config = core.model("TocrConfig", configSchema, "tocr_config");
+  const { sujetos, casos, config } = crearServicioCasos({ core, Sujeto, Foto, Config });
   const fotosServicio = fotos?.subir ? fotos : crearServicioFotos({ config: fotos });
 
   // Quien tenga alguno de los permisos pasa (el núcleo comprueba uno solo por middleware).
@@ -61,6 +64,13 @@ export function createRouter({ core, fotos = fotosDeEntorno() } = {}) {
   }));
 
   router.use(express.json());
+
+  // Configuración por empresa: nombre del sujeto y datos que se piden de él. Leer: quien trabaja; cambiar: tocr:configurar.
+  router.get("/config", ...deLectura, ir(async (_r, res) => res.json({ ...(await config.leer()), tiposCampo: TIPOS_CAMPO })));
+  router.get("/config/plantillas", ...deLectura, (_r, res) => res.json({ plantillas: PLANTILLAS_CAMPOS }));
+  router.put("/config", autenticar(), requierePermiso("tocr:configurar"), eventos.middleware({ estacion: "configuracion" }), ir(async (r, res) => {
+    res.json(await config.guardar({ entrada: r.body, usuarioId: r.auth.usuarioId }));
+  }));
 
   // Sujetos (mascotas, vehículos…): los crea y corrige la recepción; los lee quien trabaja o consulta.
   router.get("/sujetos", ...deLectura, ir(async (r, res) => {

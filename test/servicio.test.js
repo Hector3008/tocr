@@ -77,8 +77,13 @@ function entorno() {
     find: (f) => ({ sort() { return this; }, lean: async () => fotos.filter((x) => (f.code.$in ? f.code.$in.includes(x.code) : x.code === f.code)) }),
     async deleteOne({ code, url }) { const i = fotos.findIndex((f) => f.code === code && f.url === url); if (i >= 0) fotos.splice(i, 1); return { deletedCount: i >= 0 ? 1 : 0 }; },
   };
+  let guardada = null;
+  const Config = {
+    findOne: () => ({ lean: async () => structuredClone(guardada) }),
+    async updateOne(_f, { $set }) { guardada = { clave: "config", ...structuredClone($set) }; },
+  };
   const core = { documentos, modelos, clientes, catalogo };
-  return { ...crearServicioCasos({ core, Sujeto, Foto }), docs, eventos, fotos, catalogo };
+  return { ...crearServicioCasos({ core, Sujeto, Foto, Config }), docs, eventos, fotos, catalogo };
 }
 const R = ["estacion:recepcion"], A = ["estacion:atencion"];
 const falla = (p, codigo) => assert.rejects(p, (e) => e.codigo === codigo, `se esperaba ${codigo}`);

@@ -35,3 +35,16 @@ export const fotoSchema = new mongoose.Schema(
 );
 fotoSchema.plugin(tenancyPlugin);
 fotoSchema.index({ empresaId: 1, code: 1, url: 1 }, { unique: true });
+
+// Configuración de tocr por empresa (un solo documento: la unicidad va en el par (empresaId, clave)).
+export const configSchema = new mongoose.Schema(
+  {
+    clave: { type: String, default: "config" },
+    sujeto: { type: mongoose.Schema.Types.Mixed, default: {} }, // { singular, plural }
+    campos: { type: mongoose.Schema.Types.Mixed, default: [] }, // campos del sujeto (ver campos.js)
+    actualizadoPor: { type: ObjectId, default: null },
+  },
+  { timestamps: true, minimize: false },
+);
+configSchema.plugin(tenancyPlugin);
+configSchema.index({ empresaId: 1, clave: 1 }, { unique: true });

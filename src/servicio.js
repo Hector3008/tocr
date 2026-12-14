@@ -3,6 +3,7 @@ import { TIPO_CASO, ESTADOS_FINALES } from "./tipos.js";
 import { TIPOS_ITEM } from "./catalogo.js";
 import { MAX_FOTOS_CASO, urlDeFotoValida } from "./fotos.js";
 import { idValido, texto, limpiarSujeto, limpiarCaso, limpiarLineas, totalDe } from "./validacion.js";
+import { CONFIG_POR_DEFECTO, limpiarConfig, validarAtributos } from "./campos.js";
 
 const DESTINOS = ["en_atencion", "atendido", "cerrado", "cancelado"];
 const CAMPOS_CLIENTE = ["nombre", "telefono", "identificacion"];
@@ -12,7 +13,7 @@ const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Servicio de tocr. Todas las operaciones corren dentro de la empresa activa (conEmpresa), que deja el
  * middleware de permisos del núcleo; `empresaId` se pasa donde el núcleo lo pide (clientes y catálogo).
  */
-export function crearServicioCasos({ core, Sujeto, Foto }) {
+export function crearServicioCasos({ core, Sujeto, Foto, Config }) {
   const { documentos, modelos } = core;
 
   async function registrarEvento(tipo, { code, usuarioId, estacion, datos }) {
@@ -32,11 +33,27 @@ export function crearServicioCasos({ core, Sujeto, Foto }) {
     nacimiento: s.nacimiento ?? null, nota: s.nota ?? "", activo: s.activo !== false, creadoTs: s.createdAt,
   });
 
+  async function configDe() {
+    const c = await Config.findOne({ clave: "config" }).lean();
+    return c ? { sujeto: { ...CONFIG_POR_DEFECTO.sujeto, ...(c.sujeto ?? {}) }, campos: c.campos ?? [] } : structuredClone(CONFIG_POR_DEFECTO);
+  }
+
+  const config = {
+    leer: configDe,
+    async guardar({ entrada, usuarioId }) {
+      const nueva = limpiarConfig(entrada);
+      await Config.updateOne({ clave: "config" }, { $set: { ...nueva, actualizadoPor: usuarioId ?? null } }, { upsert: true });
+      await registrarEvento("config.guardada", { usuarioId, estacion: "configuracion", datos: { campos: nueva.campos.length } });
+      return nueva;
+    },
+  };
+
   const sujetos = {
     async crear({ empresaId, clienteId, entrada, usuarioId }) {
       idValido(clienteId, "clienteId");
       await core.clientes.instantanea({ empresaId, clienteId, campos: ["nombre"] }); // existe, activo y no anonimizado
       const d = limpiarSujeto(entrada);
+      d.atributos = validarAtributos(entrada?.atributos, (await configDe()).campos);
       const s = await Sujeto.create({ ...d, clienteId, creadoPor: usuarioId ?? null });
       await registrarEvento("sujeto.creado", { usuarioId, estacion: "recepcion", datos: { sujetoId: String(s._id), clienteId } });
       return dtoSujeto(s.toObject());
@@ -60,6 +77,11 @@ export function crearServicioCasos({ core, Sujeto, Foto }) {
     async editar({ sujetoId, entrada, usuarioId }) {
       idValido(sujetoId, "sujetoId");
       const cambios = limpiarSujeto(entrada, { parcial: true });
+      if (cambios.atributos !== undefined) {
+        const previo = await Sujeto.findById(sujetoId).lean();
+        if (!previo) throw new ErrorTocr("SUJETO_NO_ENCONTRADO", "No existe el sujeto");
+        cambios.atributos = validarAtributos(entrada.atributos, (await configDe()).campos, { previos: previo.atributos ?? {} });
+      }
       if (entrada?.activo !== undefined) {
         if (typeof entrada.activo !== "boolean") throw new ErrorTocr("DATOS_INVALIDOS", "activo: debe ser verdadero o falso");
         cambios.activo = entrada.activo;
@@ -214,5 +236,5 @@ export function crearServicioCasos({ core, Sujeto, Foto }) {
     },
   };
 
-  return { sujetos, casos };
+  return { sujetos, casos, config };
 }
