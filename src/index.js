@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { TIPO_CASO, ESTACIONES, MOTIVOS_CANCELACION } from "./tipos.js";
 import { CAMPOS_TOCR, TIPOS_ITEM } from "./catalogo.js";
@@ -21,7 +24,9 @@ export { PLANTILLAS_CAMPOS, TIPOS_CAMPO, limpiarConfig, validarAtributos } from 
  * Registra el tipo de documento `caso` y los atributos del catálogo al montarse (idempotente).
  * No abre conexiones: usa el núcleo del gateway.
  */
-export function createRouter({ core, fotos = fotosDeEntorno() } = {}) {
+const DIST_POR_DEFECTO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "client", "dist");
+
+export function createRouter({ core, fotos = fotosDeEntorno(), dist = DIST_POR_DEFECTO } = {}) {
   if (!core?.documentos || !core?.catalogo || !core?.clientes)
     throw new Error("tocr: createRouter necesita el núcleo (core) con documentos, catalogo y clientes");
 
@@ -110,5 +115,16 @@ export function createRouter({ core, fotos = fotosDeEntorno() } = {}) {
   }));
 
   router.get("/estado", (_r, res) => res.json({ servicio: "tocr", tipo: TIPO_CASO.tipo, estaciones: Object.values(ESTACIONES) }));
+  // Front (React + Vite, client/dist commiteado) en la raíz del montaje: `<base>/tocr/`. Pide la API en relativo.
+  if (fs.existsSync(path.join(dist, "index.html")))
+    router.use(
+      express.static(dist, {
+        index: "index.html",
+        setHeaders(res, archivo) {
+          if (archivo.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
+          else res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        },
+      }),
+    );
   return router;
 }

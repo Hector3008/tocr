@@ -8,10 +8,13 @@
     "node": ">=22"
   },
   "files": [
-    "src"
+    "src",
+    "client/dist"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "dev": "npm --prefix client run dev"
   },
   "dependencies": {
     "core": "github:Hector3008/core",
